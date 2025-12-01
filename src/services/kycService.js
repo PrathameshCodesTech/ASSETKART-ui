@@ -3,12 +3,13 @@ import api from './api';
 const kycService = {
   // Upload Aadhaar PDF
 // Upload Aadhaar PDF
-  uploadAadhaar: async (file, yob, fullName) => {
+  uploadAadhaar: async (file, yob, fullName, pincode) => {
     try {
       const formData = new FormData();
       formData.append('pdf_file', file);  // Changed from 'file' to 'pdf_file'
       if (yob) formData.append('yob', yob);
       if (fullName) formData.append('full_name', fullName);
+      if (pincode) formData.append('pincode', pincode);  //
 
       const response = await api.post('/kyc/aadhaar/upload-pdf/', formData, {
         headers: {

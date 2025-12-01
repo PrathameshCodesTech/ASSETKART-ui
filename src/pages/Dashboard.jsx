@@ -329,9 +329,21 @@ const Dashboard = () => {
                     </div>
 
                     {/* KYC Details Card */}
+                    {/* KYC Details Card */}
                     {kycData && (
                       <div className="kyc-details-card">
                         <h3>KYC Verification Details</h3>
+                        
+                        {/* NEW: Show Validation Status */}
+                        {kycData.name_match_score && (
+                          <div className="validation-status-banner">
+                            <p>
+                              <strong>✓ Identity Validated</strong> - 
+                              All your documents have been cross-verified (Name Match: {kycData.name_match_score}%)
+                            </p>
+                          </div>
+                        )}
+                        
                         <div className="kyc-checklist">
                           <div className={`kyc-check-item ${kycData.aadhaar_verified ? 'verified' : 'pending'}`}>
                             <span className="check-icon">

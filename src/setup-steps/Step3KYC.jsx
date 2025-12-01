@@ -8,9 +8,11 @@ const Step3KYC = ({ onNext, onPrevious }) => {
   const [retriesLeft, setRetriesLeft] = useState(5);
 
   // Aadhaar
+// Aadhaar
   const [aadhaarFile, setAadhaarFile] = useState(null);
   const [yob, setYob] = useState('');
   const [fullName, setFullName] = useState('');
+  const [pincode, setPincode] = useState('');  // 👈 ADD THIS
   const [aadhaarVerified, setAadhaarVerified] = useState(false);
 
   // PAN
@@ -77,45 +79,193 @@ const Step3KYC = ({ onNext, onPrevious }) => {
   };
 
   // ==================== AADHAAR ====================
+  // ==================== AADHAAR ====================
+  // ==================== AADHAAR ====================
   const handleAadhaarUpload = async () => {
+    // Validation checks
     if (!aadhaarFile) {
-      toast.error('Please select an Aadhaar PDF file');
+      toast.error('📄 Please select an Aadhaar PDF file');
       return;
     }
 
     if (!yob || yob.length !== 4) {
-      toast.error('Please enter your Year of Birth (4 digits)');
+      toast.error('📅 Please enter your Year of Birth (4 digits, e.g., 2002)');
       return;
     }
 
     if (!fullName || fullName.trim().length < 3) {
-      toast.error('Please enter your Full Name');
+      toast.error('👤 Please enter your Full Name (minimum 3 characters)');
       return;
     }
 
     if (aadhaarFile.size > 5 * 1024 * 1024) {
-      toast.error('File size should be less than 5MB');
+      toast.error('📦 File size exceeds 5MB limit. Please compress or re-download your eAadhaar.');
       return;
     }
 
     setLoading(true);
     try {
-      const response = await kycService.uploadAadhaar(aadhaarFile, yob, fullName);
+      const response = await kycService.uploadAadhaar(aadhaarFile, yob, fullName, pincode);
 
       if (response.success) {
-        toast.success('Aadhaar verified successfully!');
+        toast.success('✅ Aadhaar verified successfully! Name and DOB validated.', {
+          duration: 4000,
+          icon: '🎉',
+        });
         setAadhaarVerified(true);
-        setSubStep(2); // Move to PAN verification
+        setSubStep(2);
       }
     } catch (error) {
+      const errorMsg = error.message || error.errors?.pdf_file?.[0] || 'Verification failed';
+
+      // 1. RETRY LIMIT EXCEEDED
       if (error.error === 'retry_limit_exceeded') {
-        toast.error(error.message);
+        toast.error(
+          `⏱️ Too Many Attempts\n\n${error.message}\n\nPlease wait ${error.retry_after || 10} minutes before trying again.`,
+          {
+            duration: 8000,
+            style: {
+              background: '#fff3cd',
+              color: '#856404',
+              border: '1px solid #ffc107',
+            },
+          }
+        );
         setRetriesLeft(0);
-      } else {
-        toast.error(error.message || error.errors?.pdf_file?.[0] || 'Aadhaar verification failed');
-        if (error.retries_left !== undefined) {
-          setRetriesLeft(error.retries_left);
-        }
+      }
+      
+      // 2. PDF UNLOCK FAILED (Wrong Password)
+      else if (
+        errorMsg.includes('unlock') ||
+        errorMsg.includes('password') ||
+        errorMsg.includes('Could not unlock PDF')
+      ) {
+        toast.error(
+          `🔒 PDF Unlock Failed\n\nYour eAadhaar PDF is password-protected.\n\n✓ Try Year of Birth (YYYY format)\n✓ OR try your 6-digit Pincode\n✓ Ensure YOB matches your Aadhaar card`,
+          {
+            duration: 10000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+            },
+          }
+        );
+      }
+      
+      // 3. INVALID PDF
+      else if (
+        errorMsg.includes('Invalid eAadhaar PDF') ||
+        errorMsg.includes('Incorrect PDF') ||
+        errorMsg.includes('signature')
+      ) {
+        toast.error(
+          `📄 Invalid Aadhaar Document\n\nPlease upload a valid eAadhaar PDF:\n\n✓ Download from: myaadhaar.uidai.gov.in\n✓ Use original PDF (not scanned copy)\n✓ Ensure file is not corrupted`,
+          {
+            duration: 10000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+            },
+          }
+        );
+      }
+      
+      // 4. NAME MISMATCH
+      else if (errorMsg.includes('Name mismatch') || errorMsg.includes('name') && errorMsg.includes('match')) {
+        // Extract names from error message
+        const profileNameMatch = errorMsg.match(/profile name '([^']+)'/);
+        const aadhaarNameMatch = errorMsg.match(/Aadhaar name '([^']+)'/);
+        
+        const profileName = profileNameMatch ? profileNameMatch[1] : 'Unknown';
+        const aadhaarName = aadhaarNameMatch ? aadhaarNameMatch[1] : 'Unknown';
+        
+        toast.error(
+          `❌ Name Validation Failed\n\nProfile Name: "${profileName}"\nAadhaar Name: "${aadhaarName}"\n\n💡 What to do:\n✓ Update your profile name to match Aadhaar\n✓ OR upload the correct Aadhaar PDF`,
+          {
+            duration: 12000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+              maxWidth: '500px',
+            },
+          }
+        );
+      }
+      
+      // 5. DOB MISMATCH
+      else if (errorMsg.includes('Date of birth') || errorMsg.includes('DOB')) {
+        toast.error(
+          `❌ Date of Birth Mismatch\n\nYour profile DOB doesn't match Aadhaar DOB.\n\n💡 What to do:\n✓ Update your profile DOB to match Aadhaar\n✓ Ensure you're 18+ years old`,
+          {
+            duration: 10000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+            },
+          }
+        );
+      }
+      
+      // 6. CONNECTION ERROR
+      else if (errorMsg.includes('Connection') || errorMsg.includes('Network') || errorMsg.includes('timeout')) {
+        toast.error(
+          `🌐 Network Error\n\nCould not connect to verification service.\n\n✓ Check your internet connection\n✓ Try again in a few moments`,
+          {
+            duration: 6000,
+            style: {
+              background: '#fff3cd',
+              color: '#856404',
+              border: '1px solid #ffc107',
+            },
+          }
+        );
+      }
+      
+      // 7. API ERROR
+      else if (errorMsg.includes('API Error') || errorMsg.includes('422') || errorMsg.includes('500')) {
+        toast.error(
+          `⚠️ Verification Service Error\n\nThe verification service encountered an error.\n\n✓ Try again in a few minutes\n✓ If issue persists, contact support`,
+          {
+            duration: 8000,
+            style: {
+              background: '#fff3cd',
+              color: '#856404',
+              border: '1px solid #ffc107',
+            },
+          }
+        );
+      }
+      
+      // 8. GENERIC ERROR
+      else {
+        toast.error(
+          `❌ Verification Failed\n\n${errorMsg}\n\nPlease try again or contact support if the issue persists.`,
+          {
+            duration: 8000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '1px solid #dc3545',
+            },
+          }
+        );
+      }
+
+      // Update retries left if available
+      if (error.retries_left !== undefined) {
+        setRetriesLeft(error.retries_left);
       }
     } finally {
       setLoading(false);
@@ -123,9 +273,22 @@ const Step3KYC = ({ onNext, onPrevious }) => {
   };
 
   // ==================== PAN ====================
+  // ==================== PAN ====================
+  // ==================== PAN ====================
   const handlePANVerify = async () => {
+    // Validation
     if (!panNumber || panNumber.length !== 10) {
-      toast.error('Please enter a valid 10-character PAN number');
+      toast.error(
+        `❌ Invalid PAN Number\n\nPAN must be 10 characters:\n✓ 5 letters (uppercase)\n✓ 4 digits\n✓ 1 letter\n\nExample: ABCDE1234F`,
+        {
+          duration: 6000,
+          style: {
+            background: '#fff',
+            color: '#dc3545',
+            border: '1px solid #dc3545',
+          },
+        }
+      );
       return;
     }
 
@@ -134,35 +297,145 @@ const Step3KYC = ({ onNext, onPrevious }) => {
       const response = await kycService.verifyPAN(panNumber);
 
       if (response.success) {
-        toast.success('PAN verified successfully!');
+        toast.success('✅ PAN verified successfully! Name validated against Aadhaar.', {
+          duration: 4000,
+          icon: '🎉',
+        });
         setPanVerified(true);
         setPanAadhaarLinked(response.data?.aadhaar_linked || false);
         
+        // Show PAN-Aadhaar linking warning
         if (!response.data?.aadhaar_linked) {
-          toast('PAN and Aadhaar are not linked. Please link them for full access.', {
-            duration: 5000,
+          toast(
+            `⚠️ PAN-Aadhaar Not Linked\n\nYour PAN is verified but not linked to Aadhaar.\n\n✓ You can proceed for now\n✓ Link them at: incometax.gov.in\n✓ Linking improves compliance`,
+            {
+              duration: 10000,
+              icon: '⚠️',
+              style: {
+                background: '#fff8e1',
+                color: '#ff9800',
+                border: '2px solid #ff9800',
+                padding: '16px',
+                borderRadius: '8px',
+              },
+            }
+          );
+        }
+        
+        // Show backend warning if present
+        if (response.warning) {
+          toast(response.warning, { 
+            duration: 6000, 
             icon: '⚠️',
+            style: {
+              background: '#fff8e1',
+              color: '#ff9800',
+            },
           });
         }
         
-        setSubStep(3); // Move to Bank verification
+        setSubStep(3);
       }
     } catch (error) {
-      toast.error(error.message || 'PAN verification failed');
+      const errorMsg = error.message || 'PAN verification failed';
+      
+      // 1. NAME MISMATCH
+      if (errorMsg.includes('mismatch') || errorMsg.includes('name') && errorMsg.includes('match')) {
+        // Extract names
+        const panNameMatch = errorMsg.match(/PAN name '([^']+)'/);
+        const aadhaarNameMatch = errorMsg.match(/Aadhaar name '([^']+)'/);
+        
+        const panName = panNameMatch ? panNameMatch[1] : 'Unknown';
+        const aadhaarName = aadhaarNameMatch ? aadhaarNameMatch[1] : 'Unknown';
+        
+        toast.error(
+          `❌ PAN Name Mismatch\n\nPAN Name: "${panName}"\nAadhaar Name: "${aadhaarName}"\n\n💡 What to do:\n✓ Ensure PAN is linked to Aadhaar\n✓ Link at: incometax.gov.in/iec/foportal/\n✓ Names must match exactly`,
+          {
+            duration: 12000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+              maxWidth: '500px',
+            },
+          }
+        );
+      }
+      
+      // 2. PAN NOT FOUND
+      else if (errorMsg.includes('not found') || errorMsg.includes('invalid')) {
+        toast.error(
+          `❌ PAN Not Found\n\nThis PAN is not registered with Income Tax Department.\n\n✓ Check if you entered correct PAN\n✓ Ensure PAN is active\n✓ Contact Income Tax helpline if needed`,
+          {
+            duration: 10000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+            },
+          }
+        );
+      }
+      
+      // 3. AADHAAR NOT VERIFIED
+      else if (errorMsg.includes('Aadhaar') && errorMsg.includes('first')) {
+        toast.error(
+          `⚠️ Aadhaar Required\n\nPlease verify your Aadhaar before verifying PAN.\n\nGo back to Step 1 and complete Aadhaar verification.`,
+          {
+            duration: 6000,
+            style: {
+              background: '#fff3cd',
+              color: '#856404',
+              border: '1px solid #ffc107',
+            },
+          }
+        );
+      }
+      
+      // 4. GENERIC ERROR
+      else {
+        toast.error(
+          `❌ PAN Verification Failed\n\n${errorMsg}\n\nPlease check your PAN number and try again.`,
+          {
+            duration: 8000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '1px solid #dc3545',
+            },
+          }
+        );
+      }
     } finally {
       setLoading(false);
     }
   };
-
+  // ==================== BANK ====================
+  // ==================== BANK ====================
   // ==================== BANK ====================
   const handleBankVerify = async () => {
+    // Validation
     if (!accountNumber || !ifscCode) {
-      toast.error('Please enter account number and IFSC code');
+      toast.error('🏦 Please enter both account number and IFSC code');
       return;
     }
 
     if (ifscCode.length !== 11) {
-      toast.error('IFSC code should be 11 characters');
+      toast.error(
+        `❌ Invalid IFSC Code\n\nIFSC must be 11 characters:\n✓ 4 letters (bank code)\n✓ 0 (zero)\n✓ 6 alphanumeric (branch code)\n\nExample: HDFC0001234`,
+        {
+          duration: 6000,
+          style: {
+            background: '#fff',
+            color: '#dc3545',
+            border: '1px solid #dc3545',
+          },
+        }
+      );
       return;
     }
 
@@ -171,12 +444,87 @@ const Step3KYC = ({ onNext, onPrevious }) => {
       const response = await kycService.verifyBank(accountNumber, ifscCode);
 
       if (response.success) {
-        toast.success('Bank account verified successfully!');
+        toast.success('✅ Bank account verified successfully! Account holder name validated.', {
+          duration: 4000,
+          icon: '🎉',
+        });
         setBankVerified(true);
-        onNext(); // Complete KYC
+        onNext();
       }
     } catch (error) {
-      toast.error(error.message || 'Bank verification failed');
+      const errorMsg = error.message || 'Bank verification failed';
+      
+      // 1. NAME MISMATCH
+      if (errorMsg.includes('mismatch') || errorMsg.includes('name') && errorMsg.includes('match')) {
+        // Extract names
+        const bankNameMatch = errorMsg.match(/Account holder name '([^']+)'/);
+        const aadhaarNameMatch = errorMsg.match(/Aadhaar name '([^']+)'/);
+        
+        const bankName = bankNameMatch ? bankNameMatch[1] : 'Unknown';
+        const aadhaarName = aadhaarNameMatch ? aadhaarNameMatch[1] : 'Unknown';
+        
+        toast.error(
+          `❌ Account Holder Name Mismatch\n\nBank Account Name: "${bankName}"\nAadhaar Name: "${aadhaarName}"\n\n💡 What to do:\n✓ Use account in YOUR name only\n✓ Account holder must match Aadhaar\n✓ Joint accounts may not work`,
+          {
+            duration: 12000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+              maxWidth: '500px',
+            },
+          }
+        );
+      }
+      
+      // 2. ACCOUNT NOT FOUND
+      else if (errorMsg.includes('not exist') || errorMsg.includes('invalid') || errorMsg.includes('not found')) {
+        toast.error(
+          `❌ Account Not Found\n\nThis bank account doesn't exist or is invalid.\n\n✓ Double-check account number\n✓ Verify IFSC code\n✓ Ensure account is active`,
+          {
+            duration: 10000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '2px solid #dc3545',
+              padding: '16px',
+              borderRadius: '8px',
+            },
+          }
+        );
+      }
+      
+      // 3. AADHAAR NOT VERIFIED
+      else if (errorMsg.includes('Aadhaar') && errorMsg.includes('first')) {
+        toast.error(
+          `⚠️ Aadhaar Required\n\nPlease verify your Aadhaar before adding bank account.\n\nGo back to Step 1 and complete Aadhaar verification.`,
+          {
+            duration: 6000,
+            style: {
+              background: '#fff3cd',
+              color: '#856404',
+              border: '1px solid #ffc107',
+            },
+          }
+        );
+      }
+      
+      // 4. GENERIC ERROR
+      else {
+        toast.error(
+          `❌ Bank Verification Failed\n\n${errorMsg}\n\nPlease check your account details and try again.`,
+          {
+            duration: 8000,
+            style: {
+              background: '#fff',
+              color: '#dc3545',
+              border: '1px solid #dc3545',
+            },
+          }
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -214,10 +562,23 @@ const Step3KYC = ({ onNext, onPrevious }) => {
       </div>
 
       {/* ==================== SUB-STEP 1: AADHAAR ==================== */}
+      {/* ==================== SUB-STEP 1: AADHAAR ==================== */}
       {subStep === 1 && (
         <div className="kyc-substep">
           <h3>Upload Aadhaar Card</h3>
           <p className="form-subtitle">Please upload your eAadhaar PDF file and provide details</p>
+          
+          {/* NEW: Validation Info Box */}
+         {/* NEW: Validation Info Box */}
+          <div className="validation-info-box">
+            <p><strong>📋 Important:</strong></p>
+            <ul>
+              <li>Upload eAadhaar PDF downloaded from UIDAI official website</li>
+              <li>Year of Birth (YOB) is used to unlock password-protected PDFs</li>
+              <li>Your Aadhaar name and DOB will be validated against your profile</li>
+              <li>Ensure your profile name matches your Aadhaar card exactly</li>
+            </ul>
+          </div>
 
           <div className="form-row">
             <div className="form-group">
@@ -242,7 +603,25 @@ const Step3KYC = ({ onNext, onPrevious }) => {
                 disabled={loading}
               />
             </div>
+
+            {/* 👇 ADD THIS NEW FIELD */}
+            <div className="form-group">
+              <label>Pincode (if YOB doesn't work)</label>
+              <input
+                type="text"
+                placeholder="6-digit pincode"
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                maxLength="6"
+                disabled={loading}
+              />
+              <small className="form-helper-text">
+                Optional: Some eAadhaar PDFs use pincode as password
+              </small>
+            </div>
           </div>
+
+         
 
           <div className="form-group">
             <label>Aadhaar PDF File *</label>
@@ -293,10 +672,21 @@ const Step3KYC = ({ onNext, onPrevious }) => {
       )}
 
       {/* ==================== SUB-STEP 2: PAN ==================== */}
+      {/* ==================== SUB-STEP 2: PAN ==================== */}
       {subStep === 2 && (
         <div className="kyc-substep">
           <h3>Verify PAN Card</h3>
           <p className="form-subtitle">Enter your PAN card number</p>
+          
+          {/* NEW: Validation Info Box */}
+          <div className="validation-info-box">
+            <p><strong>📋 Validation Check:</strong></p>
+            <ul>
+              <li>Your PAN name will be validated against your Aadhaar name</li>
+              <li>We'll also check if your PAN is linked to your Aadhaar</li>
+              <li>If not linked, you'll receive a warning but can still proceed</li>
+            </ul>
+          </div>
 
           <div className="form-group">
             <label>PAN Number *</label>
@@ -337,10 +727,21 @@ const Step3KYC = ({ onNext, onPrevious }) => {
       )}
 
       {/* ==================== SUB-STEP 3: BANK ==================== */}
+      {/* ==================== SUB-STEP 3: BANK ==================== */}
       {subStep === 3 && (
         <div className="kyc-substep">
           <h3>Verify Bank Account (Optional)</h3>
           <p className="form-subtitle">Add your bank account for withdrawals</p>
+          
+          {/* NEW: Validation Info Box */}
+          <div className="validation-info-box">
+            <p><strong>🏦 Account Validation:</strong></p>
+            <ul>
+              <li>Account holder name must match your Aadhaar name</li>
+              <li>Only accounts in your name will be accepted</li>
+              <li>This step is optional - you can skip and add later</li>
+            </ul>
+          </div>
 
           <div className="form-row">
             <div className="form-group">

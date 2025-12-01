@@ -13,7 +13,6 @@ const Step2PersonalDetails = ({ onNext, onPrevious }) => {
   });
 
   useEffect(() => {
-    // Fetch current user data
     fetchUserData();
   }, []);
 
@@ -22,7 +21,6 @@ const Step2PersonalDetails = ({ onNext, onPrevious }) => {
       const userData = await authService.getCurrentUser();
       setCurrentUser(userData);
       
-      // Pre-fill form with existing data
       setFormData({
         username: userData.username || '',
         email: userData.email || '',
@@ -41,65 +39,96 @@ const Step2PersonalDetails = ({ onNext, onPrevious }) => {
     });
   };
 
-  const handleSubmit = async (e) => {
-  e.preventDefault();
-  
-  if (
-    !formData.username ||
-    !formData.email ||
-    !formData.date_of_birth ||
-    formData.is_indian_citizen === null
-  ) {
-    toast.error('Please fill all required fields');
-    return;
-  }
-
-  const payload = {
-    username: formData.username,
-    email: formData.email,
-    date_of_birth: formData.date_of_birth,
-    is_indian: formData.is_indian_citizen,
+  // NEW: Validate age (must be 18+)
+  const validateAge = (dob) => {
+    const today = new Date();
+    const birthDate = new Date(dob);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    
+    return age >= 18;
   };
 
-  setLoading(true);
-  try {
-    const response = await authService.completeProfile(payload);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     
-    if (response.success) {
-      toast.success('Profile updated successfully!');
-      
-      // 👇 Store the updated user data in localStorage or context
-      if (response.user) {
-        localStorage.setItem('user', JSON.stringify(response.user));
-      }
-      
-      onNext();
+    // Validation
+    if (
+      !formData.username ||
+      !formData.email ||
+      !formData.date_of_birth ||
+      formData.is_indian_citizen === null
+    ) {
+      toast.error('Please fill all required fields');
+      return;
     }
-  } catch (error) {
-    console.error("complete-profile error:", error);
-    toast.error(error.message || 'Failed to update profile');
-  } finally {
-    setLoading(false);
-  }
-};   
-     
+
+    // NEW: Validate name length
+    if (formData.username.trim().length < 3) {
+      toast.error('Name must be at least 3 characters long');
+      return;
+    }
+
+    // NEW: Validate age
+    if (!validateAge(formData.date_of_birth)) {
+      toast.error('You must be at least 18 years old to register');
+      return;
+    }
+
+    const payload = {
+      username: formData.username.trim(),
+      email: formData.email,
+      date_of_birth: formData.date_of_birth,
+      is_indian: formData.is_indian_citizen,
+    };
+
+    setLoading(true);
+    try {
+      const response = await authService.completeProfile(payload);
+      
+      if (response.success) {
+        toast.success('Profile updated successfully!');
+        
+        if (response.user) {
+          localStorage.setItem('user', JSON.stringify(response.user));
+        }
+        
+        onNext();
+      }
+    } catch (error) {
+      console.error("complete-profile error:", error);
+      toast.error(error.message || 'Failed to update profile');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="step-form">
       <h3>Enter Personal Information</h3>
-      <p className="form-subtitle">Please provide your basic details</p>
+      <p className="form-subtitle">
+        Please provide your basic details. <strong>Ensure your name matches your Aadhaar card exactly.</strong>
+      </p>
 
       <form onSubmit={handleSubmit}>
         <div className="form-group">
-          <label>How would you like to be called? *</label>
+          <label>Full Name (as per Aadhaar) *</label>
           <input
             type="text"
             name="username"
-            placeholder="Enter your name"
+            placeholder="Enter your full name exactly as on Aadhaar"
             value={formData.username}
             onChange={handleChange}
             required
+            minLength="3"
           />
+          <small className="form-helper-text">
+            ⚠️ This name will be validated against your Aadhaar card. Enter it exactly as it appears on your Aadhaar.
+          </small>
         </div>
 
         <div className="form-row">
@@ -125,6 +154,9 @@ const Step2PersonalDetails = ({ onNext, onPrevious }) => {
               max={new Date().toISOString().split('T')[0]}
               required
             />
+            <small className="form-helper-text">
+              ⚠️ This will be validated against your Aadhaar DOB. You must be 18+ years old.
+            </small>
           </div>
         </div>
 
