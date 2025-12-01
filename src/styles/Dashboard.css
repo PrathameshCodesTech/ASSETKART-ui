@@ -10,7 +10,7 @@
   padding: 3rem 2rem;
 }
 
-/* Hero Section - Single Column */
+/* Hero Section */
 .dashboard-hero-single {
   max-width: 1200px;
   margin: 0 auto 3rem;
@@ -45,6 +45,7 @@
   line-height: 1.6;
 }
 
+/* Setup Prompt - Consistent UI */
 .setup-prompt {
   margin-top: 2rem;
 }
@@ -83,6 +84,10 @@
   color: #000000;
 }
 
+.prompt-content {
+  flex: 1;
+}
+
 .prompt-content h3 {
   font-size: 1.3rem;
   color: #1a1a1a;
@@ -95,21 +100,28 @@
   margin-bottom: 1.5rem;
 }
 
-.btn-complete-profile {
-  padding: 0.75rem 2rem;
+/* Consistent Button - Used Everywhere */
+.btn-complete-setup {
+  padding: 0.875rem 2rem;
   background: #000000;
   color: white;
   border: none;
   border-radius: 8px;
   font-weight: 600;
+  font-size: 1rem;
   cursor: pointer;
   transition: all 0.3s ease;
 }
 
-.btn-complete-profile:hover {
+.btn-complete-setup:hover:not(:disabled) {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+}
+
+.btn-complete-setup:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Profile Complete Section */
@@ -117,7 +129,7 @@
   margin-top: 2rem;
 }
 
-/* User Info Card - Improved */
+/* User Info Card */
 .user-info-card {
   background: white;
   border-radius: 16px;
@@ -440,7 +452,6 @@
   margin-bottom: 1.5rem;
 }
 
-/* KYC Check Items - Improved */
 .kyc-check-item {
   display: flex;
   align-items: center;
@@ -568,50 +579,15 @@
   font-size: 0.95rem;
 }
 
-/* Bank Details Prompt */
+/* Bank Prompt - Uses Same Prompt Card Style */
 .bank-prompt {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
-  padding: 2rem;
   margin-top: 1.5rem;
-  text-align: center;
 }
 
-.bank-prompt-content h4 {
-  font-size: 1.3rem;
-  color: white;
-  margin-bottom: 0.75rem;
-  font-weight: 700;
-}
-
-.bank-prompt-content p {
-  color: rgba(255, 255, 255, 0.9);
-  margin-bottom: 1.5rem;
-  font-size: 1rem;
-}
-
-.btn-add-bank {
-  padding: 0.875rem 2rem;
-  background: white;
-  color: #667eea;
-  border: none;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.btn-add-bank:hover {
-  background: #f8f9fa;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-}
-
-/* 👇 NEW: Inline Bank Form Styles */
+/* Inline Bank Form */
 .bank-form-inline {
   background: white;
-  border: 2px solid #667eea;
+  border: 2px solid #000000;
   border-radius: 12px;
   padding: 2rem;
   margin-top: 1.5rem;
@@ -629,7 +605,7 @@
 }
 
 .bank-form-icon {
-  color: #667eea;
+  color: #000000;
 }
 
 .bank-form-header h4 {
@@ -690,8 +666,8 @@
 
 .bank-form-group input:focus {
   outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  border-color: #000000;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.1);
 }
 
 .bank-form-group input:disabled {
@@ -717,10 +693,11 @@
   gap: 1rem;
 }
 
-.btn-bank-skip,
-.btn-bank-submit {
+.btn-bank-skip {
   padding: 0.875rem 2rem;
-  border: none;
+  background: white;
+  color: #666;
+  border: 2px solid #e0e0e0;
   border-radius: 8px;
   font-weight: 600;
   font-size: 1rem;
@@ -729,31 +706,13 @@
   flex: 1;
 }
 
-.btn-bank-skip {
-  background: white;
-  color: #666;
-  border: 2px solid #e0e0e0;
-}
-
 .btn-bank-skip:hover:not(:disabled) {
   background: #f8f9fa;
   border-color: #666;
   color: #000000;
 }
 
-.btn-bank-submit {
-  background: #667eea;
-  color: white;
-}
-
-.btn-bank-submit:hover:not(:disabled) {
-  background: #764ba2;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.btn-bank-skip:disabled,
-.btn-bank-submit:disabled {
+.btn-bank-skip:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }

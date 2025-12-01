@@ -11,7 +11,8 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [showSetupModal, setShowSetupModal] = useState(false);
-  const [showBankForm, setShowBankForm] = useState(false); // 👈 NEW: For bank-only form
+  const [setupStartStep, setSetupStartStep] = useState(2); // Which step to start from
+  const [showBankForm, setShowBankForm] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
   const [profileComplete, setProfileComplete] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -26,12 +27,10 @@ const Dashboard = () => {
   });
   const [bankSubmitting, setBankSubmitting] = useState(false);
 
-  // Initial load - fetch user profile
   useEffect(() => {
     fetchUserProfile();
   }, []);
 
-  // Show tooltip if profile not complete
   useEffect(() => {
     if (!profileComplete && userData && !loading) {
       const timer = setTimeout(() => {
@@ -45,17 +44,11 @@ const Dashboard = () => {
     setLoading(true);
     try {
       const response = await authService.getCurrentUser();
-      console.log('📊 User Profile Data:', response);
-      console.log('🔍 profile_completed:', response.profile_completed);
-      console.log('🔍 Type:', typeof response.profile_completed);
-      
       setUserData(response);
       
       const isComplete = response.profile_completed || false;
-      console.log('✅ Setting profileComplete to:', isComplete);
       setProfileComplete(isComplete);
 
-      // Fetch KYC status if profile is complete
       if (isComplete) {
         await fetchKYCStatus();
       }
@@ -71,13 +64,10 @@ const Dashboard = () => {
     setKycLoading(true);
     try {
       const response = await kycService.getKYCStatus();
-      console.log('🔐 KYC Status Response:', response);
       
       if (response && response.success && response.data) {
-        console.log('✅ Setting KYC Data:', response.data);
         setKycData(response.data);
       } else {
-        console.warn('⚠️ No KYC data available');
         setKycData(null);
       }
     } catch (error) {
@@ -90,21 +80,23 @@ const Dashboard = () => {
 
   const handleCompleteProfile = () => {
     setShowTooltip(false);
+    setSetupStartStep(2); // Start from Personal Details
+    setShowSetupModal(true);
+  };
+
+  const handleCompleteKYC = () => {
+    setSetupStartStep(3); // Start from KYC step
     setShowSetupModal(true);
   };
 
   const handleSetupComplete = async () => {
-    console.log('🎉 Setup completed, refreshing data...');
     setShowSetupModal(false);
-    
     setLoading(true);
     
     try {
       await new Promise(resolve => setTimeout(resolve, 1500));
       
       const freshUserData = await authService.getCurrentUser();
-      console.log('📊 Fresh User Data:', freshUserData);
-      
       setUserData(freshUserData);
       setProfileComplete(freshUserData.profile_completed || false);
       
@@ -112,10 +104,10 @@ const Dashboard = () => {
         await fetchKYCStatus();
       }
       
-      toast.success('Profile setup completed!');
+      toast.success('Setup completed successfully!');
     } catch (error) {
       console.error('Error refreshing profile:', error);
-      toast.error('Profile updated, but failed to refresh. Please reload the page.');
+      toast.error('Setup updated, but failed to refresh. Please reload the page.');
     } finally {
       setLoading(false);
     }
@@ -125,7 +117,6 @@ const Dashboard = () => {
     setShowTooltip(false);
   };
 
-  // 👇 NEW: Handle bank form submission
   const handleBankSubmit = async (e) => {
     e.preventDefault();
     
@@ -149,7 +140,7 @@ const Dashboard = () => {
       if (response.success) {
         toast.success('Bank account verified successfully!');
         setShowBankForm(false);
-        await fetchKYCStatus(); // Refresh KYC data
+        await fetchKYCStatus();
       }
     } catch (error) {
       toast.error(error.message || 'Bank verification failed');
@@ -227,12 +218,15 @@ const Dashboard = () => {
     return icons[iconName] || null;
   };
 
-  console.log('🔄 Dashboard Render - profileComplete:', profileComplete, 'userData:', userData, 'kycData:', kycData);
+  // Determine what to show based on status
+  const needsPersonalDetails = !profileComplete;
+  const needsKYC = profileComplete && kycData && (!kycData.aadhaar_verified || !kycData.pan_verified);
+  const needsBank = profileComplete && kycData && kycData.aadhaar_verified && kycData.pan_verified && !kycData.bank_verified;
+  const isFullyComplete = profileComplete && kycData && kycData.aadhaar_verified && kycData.pan_verified;
 
   return (
     <div className="dashboard-page">
       <div className="dashboard-container">
-        {/* Hero Section - Single Column */}
         <div className="dashboard-hero-single">
           <div className="hero-content-dash">
             <h1>
@@ -240,229 +234,256 @@ const Dashboard = () => {
               <span className="wave-icon">{renderIcon('wave')}</span>
             </h1>
             <p className="hero-subtitle">
-              {profileComplete 
+              {isFullyComplete 
                 ? 'Your profile is complete! Start exploring investment opportunities.'
-                : 'Complete your profile setup to unlock all features and start investing in properties.'}
+                : 'Complete your setup to unlock all features and start investing in properties.'}
             </p>
 
             {loading ? (
               <div className="loading-state-dash">
                 <div className="loading-spinner">Loading your profile...</div>
               </div>
-            ) : !profileComplete ? (
-              <div className="setup-prompt">
-                <div className="prompt-card">
-                  <div className="prompt-icon">{renderIcon('warning')}</div>
-                  <div className="prompt-content">
-                    <h3>Complete Your Profile</h3>
-                    <p>You're just a few steps away from accessing all features</p>
-                    <button className="btn-complete-profile" onClick={handleCompleteProfile}>
-                      Complete Profile Setup
-                    </button>
-                  </div>
-                </div>
-              </div>
             ) : (
-              <div className="profile-complete-section">
-                {/* User Info Card */}
-                <div className="user-info-card">
-                  <h3>Your Profile</h3>
-                  <div className="info-grid">
-                    <div className="info-item">
-                      <span className="info-label">Name</span>
-                      <span className="info-value">{userData?.username || 'Not provided'}</span>
-                    </div>
-                    <div className="info-item">
-                      <span className="info-label">Email</span>
-                      <span className="info-value">{userData?.email || 'Not provided'}</span>
-                    </div>
-                    <div className="info-item">
-                      <span className="info-label">Phone</span>
-                      <span className="info-value">{userData?.phone || 'Not provided'}</span>
-                    </div>
-                    <div className="info-item">
-                      <span className="info-label">Date of Birth</span>
-                      <span className="info-value">
-                        {userData?.date_of_birth 
-                          ? new Date(userData.date_of_birth).toLocaleDateString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric'
-                            })
-                          : 'Not provided'}
-                      </span>
-                    </div>
-                    <div className="info-item">
-                      <span className="info-label">Citizenship</span>
-                      <span className="info-value">
-                        {userData?.is_indian === true ? '🇮🇳 Indian' : 
-                         userData?.is_indian === false ? '🌍 Non-Indian' : 
-                         'Not specified'}
-                      </span>
-                    </div>
-                    <div className="info-item">
-                      <span className="info-label">KYC Status</span>
-                      <span className={`status-badge ${kycData?.status || userData?.kyc_status || 'pending'}`}>
-                        {kycData?.status === 'verified' ? '✓ Verified' :
-                         kycData?.status === 'rejected' ? '✗ Rejected' :
-                         kycData?.status === 'under_review' ? '⏳ Under Review' :
-                         '⏳ Pending'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* KYC Details Card */}
-                {kycData && kycData.status && kycData.status !== 'not_started' && kycData.status !== 'pending' && (
-                  <div className="kyc-details-card">
-                    <h3>KYC Verification Details</h3>
-                    <div className="kyc-checklist">
-                      <div className={`kyc-check-item ${kycData.aadhaar_verified ? 'verified' : 'pending'}`}>
-                        <span className="check-icon">
-                          {kycData.aadhaar_verified ? '✓' : '○'}
-                        </span>
-                        <span className="check-label">Aadhaar Verified</span>
-                      </div>
-                      <div className={`kyc-check-item ${kycData.pan_verified ? 'verified' : 'pending'}`}>
-                        <span className="check-icon">
-                          {kycData.pan_verified ? '✓' : '○'}
-                        </span>
-                        <span className="check-label">PAN Verified</span>
-                      </div>
-                      <div className={`kyc-check-item ${kycData.bank_verified ? 'verified' : 'optional'}`}>
-                        <span className="check-icon">
-                          {kycData.bank_verified ? '✓' : '○'}
-                        </span>
-                        <span className="check-label">
-                          Bank Account {!kycData.bank_verified ? '(Optional)' : ''}
-                        </span>
-                      </div>
-                      <div className={`kyc-check-item ${kycData.pan_aadhaar_linked ? 'verified' : 'warning'}`}>
-                        <span className="check-icon">
-                          {kycData.pan_aadhaar_linked ? '✓' : '⚠'}
-                        </span>
-                        <span className="check-label">PAN-Aadhaar Linked</span>
-                      </div>
-                    </div>
-
-                    {/* KYC Rejected */}
-                    {kycData.status === 'rejected' && kycData.rejection_reason && (
-                      <div className="kyc-rejection">
-                        <h4>KYC Rejected</h4>
-                        <p>{kycData.rejection_reason}</p>
-                        <button className="btn-resubmit" onClick={handleCompleteProfile}>
-                          Re-submit KYC
+              <>
+                {/* Case 1: Personal Details Pending */}
+                {needsPersonalDetails && (
+                  <div className="setup-prompt">
+                    <div className="prompt-card">
+                      <div className="prompt-icon">{renderIcon('warning')}</div>
+                      <div className="prompt-content">
+                        <h3>Complete Your Profile</h3>
+                        <p>Add your personal details to get started</p>
+                        <button className="btn-complete-setup" onClick={handleCompleteProfile}>
+                          Complete Profile Setup
                         </button>
                       </div>
-                    )}
-
-                    {/* PAN-Aadhaar Not Linked Warning */}
-                    {!kycData.pan_aadhaar_linked && kycData.pan_verified && (
-                      <div className="kyc-warning">
-                        <p>⚠ Your PAN and Aadhaar are not linked. Please link them for full access to all features.</p>
-                      </div>
-                    )}
-
-                    {/* 👇 NEW: Bank Form Instead of Complete Modal */}
-                    {!kycData.bank_verified && kycData.pan_verified && kycData.aadhaar_verified && !showBankForm && (
-                      <div className="bank-prompt">
-                        <div className="bank-prompt-content">
-                          <h4>Complete Your KYC</h4>
-                          <p>Add your bank account details to enable withdrawals and complete verification</p>
-                          <button className="btn-add-bank" onClick={() => setShowBankForm(true)}>
-                            Add Bank Details
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 👇 NEW: Inline Bank Form */}
-                    {showBankForm && (
-                      <div className="bank-form-inline">
-                        <div className="bank-form-header">
-                          <div className="bank-form-icon">{renderIcon('bank')}</div>
-                          <h4>Add Bank Account Details</h4>
-                          <button className="bank-form-close" onClick={() => setShowBankForm(false)}>
-                            {renderIcon('close')}
-                          </button>
-                        </div>
-                        
-                        <form onSubmit={handleBankSubmit}>
-                          <div className="bank-form-row">
-                            <div className="bank-form-group">
-                              <label>Account Number *</label>
-                              <input
-                                type="text"
-                                placeholder="1234567890"
-                                value={bankFormData.accountNumber}
-                                onChange={(e) => setBankFormData({
-                                  ...bankFormData,
-                                  accountNumber: e.target.value.replace(/\D/g, '')
-                                })}
-                                disabled={bankSubmitting}
-                                required
-                              />
-                            </div>
-
-                            <div className="bank-form-group">
-                              <label>IFSC Code *</label>
-                              <input
-                                type="text"
-                                placeholder="SBIN0001234"
-                                value={bankFormData.ifscCode}
-                                onChange={(e) => setBankFormData({
-                                  ...bankFormData,
-                                  ifscCode: e.target.value.toUpperCase()
-                                })}
-                                maxLength="11"
-                                disabled={bankSubmitting}
-                                style={{ textTransform: 'uppercase' }}
-                                required
-                              />
-                            </div>
-                          </div>
-
-                          <div className="bank-form-info">
-                            <p>🏦 Bank verification is optional but required for withdrawals</p>
-                            <p>🔒 Your bank details are encrypted and secure</p>
-                          </div>
-
-                          <div className="bank-form-actions">
-                            <button
-                              type="button"
-                              className="btn-bank-skip"
-                              onClick={handleSkipBank}
-                              disabled={bankSubmitting}
-                            >
-                              Skip for Now
-                            </button>
-                            <button
-                              type="submit"
-                              className="btn-bank-submit"
-                              disabled={bankSubmitting || !bankFormData.accountNumber || !bankFormData.ifscCode}
-                            >
-                              {bankSubmitting ? 'Verifying...' : 'Verify Bank Account'}
-                            </button>
-                          </div>
-                        </form>
-                      </div>
-                    )}
+                    </div>
                   </div>
                 )}
 
-                {/* Action Buttons */}
-                <div className="dashboard-actions">
-                  <button className="btn-primary-dash" onClick={() => navigate('/properties')}>
-                    Explore Properties
-                  </button>
-                  <button className="btn-secondary-dash" onClick={() => navigate('/portfolio')}>
-                    View Portfolio
-                  </button>
-                  <button className="btn-secondary-dash" onClick={() => navigate('/wallet')}>
-                    My Wallet
-                  </button>
-                </div>
-              </div>
+                {/* Case 2: KYC Pending (Aadhaar/PAN) */}
+                {needsKYC && (
+                  <div className="setup-prompt">
+                    <div className="prompt-card">
+                      <div className="prompt-icon">{renderIcon('warning')}</div>
+                      <div className="prompt-content">
+                        <h3>Complete KYC Verification</h3>
+                        <p>Verify your Aadhaar and PAN to start investing</p>
+                        <button className="btn-complete-setup" onClick={handleCompleteKYC}>
+                          Complete KYC Verification
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Case 3 & 4: Profile Complete - Show Full Dashboard */}
+                {!needsPersonalDetails && !needsKYC && (
+                  <div className="profile-complete-section">
+                    {/* User Info Card */}
+                    <div className="user-info-card">
+                      <h3>Your Profile</h3>
+                      <div className="info-grid">
+                        <div className="info-item">
+                          <span className="info-label">Name</span>
+                          <span className="info-value">{userData?.username || 'Not provided'}</span>
+                        </div>
+                        <div className="info-item">
+                          <span className="info-label">Email</span>
+                          <span className="info-value">{userData?.email || 'Not provided'}</span>
+                        </div>
+                        <div className="info-item">
+                          <span className="info-label">Phone</span>
+                          <span className="info-value">{userData?.phone || 'Not provided'}</span>
+                        </div>
+                        <div className="info-item">
+                          <span className="info-label">Date of Birth</span>
+                          <span className="info-value">
+                            {userData?.date_of_birth 
+                              ? new Date(userData.date_of_birth).toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })
+                              : 'Not provided'}
+                          </span>
+                        </div>
+                        <div className="info-item">
+                          <span className="info-label">Citizenship</span>
+                          <span className="info-value">
+                            {userData?.is_indian === true ? '🇮🇳 Indian' : 
+                             userData?.is_indian === false ? '🌍 Non-Indian' : 
+                             'Not specified'}
+                          </span>
+                        </div>
+                        <div className="info-item">
+                          <span className="info-label">KYC Status</span>
+                          <span className={`status-badge ${kycData?.status || 'pending'}`}>
+                            {kycData?.status === 'verified' ? '✓ Verified' :
+                             kycData?.status === 'rejected' ? '✗ Rejected' :
+                             kycData?.status === 'under_review' ? '⏳ Under Review' :
+                             '⏳ Pending'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* KYC Details Card */}
+                    {kycData && (
+                      <div className="kyc-details-card">
+                        <h3>KYC Verification Details</h3>
+                        <div className="kyc-checklist">
+                          <div className={`kyc-check-item ${kycData.aadhaar_verified ? 'verified' : 'pending'}`}>
+                            <span className="check-icon">
+                              {kycData.aadhaar_verified ? '✓' : '○'}
+                            </span>
+                            <span className="check-label">Aadhaar Verified</span>
+                          </div>
+                          <div className={`kyc-check-item ${kycData.pan_verified ? 'verified' : 'pending'}`}>
+                            <span className="check-icon">
+                              {kycData.pan_verified ? '✓' : '○'}
+                            </span>
+                            <span className="check-label">PAN Verified</span>
+                          </div>
+                          <div className={`kyc-check-item ${kycData.bank_verified ? 'verified' : 'optional'}`}>
+                            <span className="check-icon">
+                              {kycData.bank_verified ? '✓' : '○'}
+                            </span>
+                            <span className="check-label">
+                              Bank Account {!kycData.bank_verified ? '(Optional)' : ''}
+                            </span>
+                          </div>
+                          <div className={`kyc-check-item ${kycData.pan_aadhaar_linked ? 'verified' : 'warning'}`}>
+                            <span className="check-icon">
+                              {kycData.pan_aadhaar_linked ? '✓' : '⚠'}
+                            </span>
+                            <span className="check-label">PAN-Aadhaar Linked</span>
+                          </div>
+                        </div>
+
+                        {/* KYC Rejected */}
+                        {kycData.status === 'rejected' && kycData.rejection_reason && (
+                          <div className="kyc-rejection">
+                            <h4>KYC Rejected</h4>
+                            <p>{kycData.rejection_reason}</p>
+                            <button className="btn-resubmit" onClick={handleCompleteKYC}>
+                              Re-submit KYC
+                            </button>
+                          </div>
+                        )}
+
+                        {/* PAN-Aadhaar Not Linked Warning */}
+                        {!kycData.pan_aadhaar_linked && kycData.pan_verified && (
+                          <div className="kyc-warning">
+                            <p>⚠ Your PAN and Aadhaar are not linked. Please link them for full access to all features.</p>
+                          </div>
+                        )}
+
+                        {/* Case 3: Bank Pending - Show Prompt */}
+                        {needsBank && !showBankForm && (
+                          <div className="bank-prompt">
+                            <div className="prompt-card">
+                              <div className="prompt-icon">{renderIcon('bank')}</div>
+                              <div className="prompt-content">
+                                <h3>Add Bank Account</h3>
+                                <p>Complete your verification by adding bank details</p>
+                                <button className="btn-complete-setup" onClick={() => setShowBankForm(true)}>
+                                  Add Bank Account
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Inline Bank Form */}
+                        {showBankForm && (
+                          <div className="bank-form-inline">
+                            <div className="bank-form-header">
+                              <div className="bank-form-icon">{renderIcon('bank')}</div>
+                              <h4>Add Bank Account Details</h4>
+                              <button className="bank-form-close" onClick={() => setShowBankForm(false)}>
+                                {renderIcon('close')}
+                              </button>
+                            </div>
+                            
+                            <form onSubmit={handleBankSubmit}>
+                              <div className="bank-form-row">
+                                <div className="bank-form-group">
+                                  <label>Account Number *</label>
+                                  <input
+                                    type="text"
+                                    placeholder="1234567890"
+                                    value={bankFormData.accountNumber}
+                                    onChange={(e) => setBankFormData({
+                                      ...bankFormData,
+                                      accountNumber: e.target.value.replace(/\D/g, '')
+                                    })}
+                                    disabled={bankSubmitting}
+                                    required
+                                  />
+                                </div>
+
+                                <div className="bank-form-group">
+                                  <label>IFSC Code *</label>
+                                  <input
+                                    type="text"
+                                    placeholder="SBIN0001234"
+                                    value={bankFormData.ifscCode}
+                                    onChange={(e) => setBankFormData({
+                                      ...bankFormData,
+                                      ifscCode: e.target.value.toUpperCase()
+                                    })}
+                                    maxLength="11"
+                                    disabled={bankSubmitting}
+                                    style={{ textTransform: 'uppercase' }}
+                                    required
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="bank-form-info">
+                                <p>🏦 Bank verification is optional but required for withdrawals</p>
+                                <p>🔒 Your bank details are encrypted and secure</p>
+                              </div>
+
+                              <div className="bank-form-actions">
+                                <button
+                                  type="button"
+                                  className="btn-bank-skip"
+                                  onClick={handleSkipBank}
+                                  disabled={bankSubmitting}
+                                >
+                                  Skip for Now
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="btn-complete-setup"
+                                  disabled={bankSubmitting || !bankFormData.accountNumber || !bankFormData.ifscCode}
+                                >
+                                  {bankSubmitting ? 'Verifying...' : 'Verify Bank Account'}
+                                </button>
+                              </div>
+                            </form>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Action Buttons */}
+                    <div className="dashboard-actions">
+                      <button className="btn-primary-dash" onClick={() => navigate('/properties')}>
+                        Explore Properties
+                      </button>
+                      <button className="btn-secondary-dash" onClick={() => navigate('/portfolio')}>
+                        View Portfolio
+                      </button>
+                      <button className="btn-secondary-dash" onClick={() => navigate('/wallet')}>
+                        My Wallet
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -500,17 +521,24 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Tooltip for Profile Completion */}
-      {showTooltip && !profileComplete && (
+      {/* Tooltip */}
+      {showTooltip && (needsPersonalDetails || needsKYC) && (
         <div className="tooltip-overlay">
           <div className="tooltip-container">
             <button className="tooltip-close" onClick={handleCloseTooltip}>
               {renderIcon('close')}
             </button>
             <div className="tooltip-icon">{renderIcon('target')}</div>
-            <h3>Complete Your Profile</h3>
-            <p>Get full access to all features by completing your profile setup in just 2 simple steps.</p>
-            <button className="btn-tooltip" onClick={handleCompleteProfile}>
+            <h3>{needsPersonalDetails ? 'Complete Your Profile' : 'Complete KYC Verification'}</h3>
+            <p>
+              {needsPersonalDetails 
+                ? 'Get full access to all features by completing your profile setup in just 2 simple steps.'
+                : 'Verify your identity to start investing in properties.'}
+            </p>
+            <button 
+              className="btn-tooltip" 
+              onClick={needsPersonalDetails ? handleCompleteProfile : handleCompleteKYC}
+            >
               Complete Now
             </button>
             <button className="btn-tooltip-skip" onClick={handleCloseTooltip}>
@@ -525,6 +553,7 @@ const Dashboard = () => {
         <AccountSetup
           onClose={() => setShowSetupModal(false)}
           onComplete={handleSetupComplete}
+          startStep={setupStartStep}
         />
       )}
     </div>
